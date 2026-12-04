@@ -4,8 +4,8 @@ export TARGET
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = kugou_noad_v10
-kugou_noad_v10_FILES = src/Tweak.xm
-kugou_noad_v10_CFLAGS = -fobjc-arc
+TWEAK_NAME = kugou_noad_v10b
+kugou_noad_v10b_FILES = src/Tweak.xm
+kugou_noad_v10b_CFLAGS = -fobjc-arc
 
 include $(THEOS_MAKE_PATH)/tweak.mk

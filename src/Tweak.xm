@@ -38,6 +38,12 @@
  *     2) 开屏三通道（自建 / GDT / UNI / TMEAdOperateSplash）展示出口全补；
  *     3) 按类级精确 hook 签到弹窗、VIP 到期、看广告全天畅听三类业务弹窗。
  *     v10 仍不碰内购、不碰推荐主接口、不隐藏 view 高度。
+ *  - v10b：v10 装机白屏后闪退。根因是开屏/弹窗总线的 show* 调度方法在
+ *     %ctor 阶段就被置空，App 启动流程依赖这些方法推进，卡在白屏后
+ *     被看门狗杀掉；另有个别 KGNoop_CB2 用在单 block 参数方法上，
+ *     会把非 block 对象当函数调用。v10b 把显示/调度类 hook 全部挪到
+ *     8 秒后延迟挂载（kLateHooks），启动期只保留纯判定入口；
+ *     并补 KGNoop_CB1 / KGNoop_CB1Second 精确对应 block 参数位置。
  */
 
 @import Foundation;
@@ -393,6 +399,13 @@ static void KGNoop_CB3Bool(id self, SEL _cmd, BOOL a, id success, id error) { KG
 static void KGNoop_CB4Bool(id self, SEL _cmd, BOOL a, id b, id success, id error) { KGCallCB(success); }
 static void KGNoop_CB4Id(id self, SEL _cmd, id a, id b, id success, id error) { KGCallCB(success); }
 
+/* ============ v10b: 单 block 参数专用 IMP ============
+ * KGNoop_CB2 语义是 (success, error) 调第一个参数。v10 误把它用在
+ * 「普通对象 + block」和「单个 block」方法上，会把非 block 对象当函数
+ * 调用直接崩溃。这里分开写，参数位置精确对应。 */
+static void KGNoop_CB1(id self, SEL _cmd, id block) { KGCallCB(block); }
+static void KGNoop_CB1Second(id self, SEL _cmd, id a, id block) { KGCallCB(block); }
+
 /* ============ v10: 返回值 / block 兼容 IMP ============
  * KGNoopNil 对 BOOL 返回也等价 NO（x0=0），但单独定义避免歧义。
  * 队列/配置检查方法带 block：必须回调，否则业务流程会卡在「等待弹窗」。 */
@@ -542,12 +555,22 @@ static KGHook kHooks[] = {
     /* Siri 词表：系统层兜底（Intents 可能晚加载） */
     {"INVocabulary", "setVocabularyStrings:ofType:", (IMP)KGNoop, NO, NO},
 
-    /* v10-开屏：自建 / GDT / UNI / TMEAdOperateSplash 四通道展示出口 */
+    /* v10b: 启动期只保留「纯判定」入口——返回 NO 不改变启动时序。
+     * 所有 show* / check* 调度方法已挪到 kLateHooks，启动完成后再挂。 */
+    {"TMEAdOperateSplash", "needShowSplashWithLaunchType:", (IMP)KGNoopFalse, NO, NO},
+};
+
+/* ============ v10b: 延迟安装的 hook ============
+ * v10 白屏闪退根因：show* 调度方法在 %ctor 阶段就被置空，App 启动流程
+ * 依赖这些方法推进，卡在启动白屏后被看门狗杀掉。
+ * 修复：显示类 / 调度类全部挪到这里，只在 DidBecomeActive / 8 秒后挂载。
+ * 冷启动开屏由启动期已有的 KGSplashHttpDao + SplashDBDao + needShowSplash
+ * 三道拦住；这里负责后续弹窗与二次开屏。 */
+static KGHook kLateHooks[] = {
+    /* 开屏（除纯判定外全部延迟） */
     {"KGSplashAndGuideViewManager", "showSplashOrGuideViewWithLaunchOption:", (IMP)KGNoop, NO, NO},
     {"YouthSplashAdvertManager", "checkAndShowSplashWithIsHotLaunch:", (IMP)KGNoop, NO, NO},
     {"YouthSplashAdGatherBLL", "showSplashAd:", (IMP)KGNoop, NO, NO},
-    {"SplashBLL", "getShowSplashTaskWithIsStartSplash:", (IMP)KGNoop, NO, NO},
-    {"TMEAdOperateSplash", "needShowSplashWithLaunchType:", (IMP)KGNoopFalse, NO, NO},
     {"TMEAdOperateSplash", "loadAdAndShowSplashWithCustomUIModel:", (IMP)KGNoop, NO, NO},
     {"TMEAdOperateSplash", "loadAdAndShowSplashWithCustomUIModel:inContainerView:", (IMP)KGNoop, NO, NO},
     {"TMEAdOperateSplash", "showSplashWithOrder:withCustomUI:", (IMP)KGNoop, NO, NO},
@@ -555,7 +578,7 @@ static KGHook kHooks[] = {
     {"TMEAdOperateSplashManager", "showSplashWithOrder:withCustomUI:inContainerView:", (IMP)KGNoopFalse, NO, NO},
     {"TMEAdOperateSplashManager", "p_showAdWithCustomUIModel:inContainerView:", (IMP)KGNoop, NO, NO},
 
-    /* v10-弹窗总线：不逐张截图补入口，统一截断中台调度 */
+    /* 弹窗总线：统一截断中台调度 */
     {"KGAlertManager", "showAlert:", (IMP)KGNoop, NO, NO},
     {"KGAlertManager", "showAlertArray:", (IMP)KGNoop, NO, NO},
     {"KGAlertManager", "toShowNextJob", (IMP)KGNoop, NO, NO},
@@ -578,8 +601,8 @@ static KGHook kHooks[] = {
     {"YouthAlertQueueManager", "showAlert:", (IMP)KGNoopNil, NO, NO},
     {"YouthAlertQueueManager", "addToWillShowQueue:", (IMP)KGNoop, NO, NO},
     {"YouthAlertQueueManager", "addToWillShowQueueForExternalMutex:", (IMP)KGNoop, NO, NO},
-    {"KGAlertResCtrlManager", "launchAlertPopupCheck:completeBlock:", (IMP)KGNoop_CB2, NO, NO},
-    {"KGAlertResCtrlManager", "asyncCheckAlertJobCanShow:completeBlock:", (IMP)KGNoop_CB2, NO, NO},
+    {"KGAlertResCtrlManager", "launchAlertPopupCheck:completeBlock:", (IMP)KGNoop_CB1Second, NO, NO},
+    {"KGAlertResCtrlManager", "asyncCheckAlertJobCanShow:completeBlock:", (IMP)KGNoop_CB1Second, NO, NO},
     {"KGAlertResCtrlManager", "canShowInCurrentPage:reason:", (IMP)KGNoopFalse, NO, NO},
     {"KGAlertResCtrlManager", "canShowInHomeFindTab:", (IMP)KGNoopFalse, NO, NO},
     {"KGAlertResCtrlManager", "canShowInH5Page:", (IMP)KGNoopFalse, NO, NO},
@@ -588,7 +611,7 @@ static KGHook kHooks[] = {
     {"YouthOperateAlertManager", "showAlertView", (IMP)KGNoop, NO, NO},
     {"YouthOperateAlertManager", "showOperateAlertViewWithImage:", (IMP)KGNoop, NO, NO},
 
-    /* v10-业务弹窗：签到 / VIP 到期 / 看广告全天畅听 */
+    /* 业务弹窗：签到 / VIP 到期 / 看广告全天畅听 */
     {"KGYouthHomeSecondFloorVipVc", "p_showCalendarSignInAlert:", (IMP)KGNoop, NO, NO},
     {"KGYouthHomeSecondFloorVipVc", "p_showWithTitle:subTitle:items:inContainerView:", (IMP)KGNoop, NO, NO},
     {"YouthSecondFloorSigninListPopupView", "showWithTitle:subTitle:items:inContainerView:", (IMP)KGNoop, NO, NO},
@@ -597,10 +620,10 @@ static KGHook kHooks[] = {
     {"YouthVIPExpireManager", "startCheck:", (IMP)KGNoop, NO, NO},
     {"YouthVIPExpireManager", "isCanShow", (IMP)KGNoopFalse, NO, NO},
     {"YouthVIPExpireManager", "isCanWvipAlertShow", (IMP)KGNoopFalse, NO, NO},
-    {"YouthVIPExpireManager", "checkShowExpireAd:", (IMP)KGNoop_CB2, NO, NO},
-    {"YouthVIPExpireManager", "checkShowAd:", (IMP)KGNoop_CB2, NO, NO},
-    {"YouthVIPExpireManager", "checkHasRemainAward:", (IMP)KGNoop_CB2, NO, NO},
-    {"YouthVIPExpireManager", "checkWVIPSubscribeStateWithoutExpire:", (IMP)KGNoop_CB2, NO, NO},
+    {"YouthVIPExpireManager", "checkShowExpireAd:", (IMP)KGNoop_CB1, NO, NO},
+    {"YouthVIPExpireManager", "checkShowAd:", (IMP)KGNoop_CB1, NO, NO},
+    {"YouthVIPExpireManager", "checkHasRemainAward:", (IMP)KGNoop_CB1, NO, NO},
+    {"YouthVIPExpireManager", "checkWVIPSubscribeStateWithoutExpire:", (IMP)KGNoop_CB1, NO, NO},
     {"YouthFreeModeCoverAdvertController", "showAlert", (IMP)KGNoop, NO, NO},
     {"YouthWatchVideoFreeListenTipAlertView", "showShare", (IMP)KGNoop, NO, NO},
     {"YouthWatchToVipManager", "showWatchVideoToVipTip:", (IMP)KGNoop, NO, NO},
@@ -617,6 +640,7 @@ static KGHook kHooks[] = {
     {"YouthAdvertRewardManager", "checkAndShowAdditionalReward", (IMP)KGNoop, NO, NO},
     {"TMEAdVipEarningModeManager", "getVipEarningModePopupConfig", (IMP)KGNoopNil, NO, NO},
 };
+static const NSUInteger kLateHookCount = sizeof(kLateHooks) / sizeof(kLateHooks[0]);
 
 static const NSUInteger kHookCount = sizeof(kHooks) / sizeof(kHooks[0]);
 
@@ -860,15 +884,10 @@ static NSUInteger KGInstallSelectorHooksSlow(void) {
     return added;
 }
 
-static void KGInstallAllHooks(void) {
-    /* 强制把 Intents 拉进来，保证 INVocabulary 类可解析 */
-    static dispatch_once_t onceTokens;
-    dispatch_once(&onceTokens, ^{
-        dlopen("/System/Library/Frameworks/Intents.framework/Intents", RTLD_NOW | RTLD_GLOBAL);
-    });
-
-    for (NSUInteger i = 0; i < kHookCount; i++) {
-        KGHook *h = &kHooks[i];
+static NSUInteger KGInstallHookList(KGHook *list, NSUInteger count) {
+    NSUInteger added = 0;
+    for (NSUInteger i = 0; i < count; i++) {
+        KGHook *h = &list[i];
         if (h->installed) { continue; }
         Class cls = objc_getClass(h->cls);
         if (!cls) { continue; }
@@ -877,11 +896,28 @@ static void KGInstallAllHooks(void) {
         if (!m) { continue; }
         method_setImplementation(m, h->imp);
         h->installed = YES;
+        added++;
         KGLogAlways(@"hooked %s -> %s", h->cls, h->sel);
     }
+    return added;
+}
+
+static void KGInstallAllHooks(void) {
+    /* 强制把 Intents 拉进来，保证 INVocabulary 类可解析 */
+    static dispatch_once_t onceTokens;
+    dispatch_once(&onceTokens, ^{
+        dlopen("/System/Library/Frameworks/Intents.framework/Intents", RTLD_NOW | RTLD_GLOBAL);
+    });
+
+    KGInstallHookList(kHooks, kHookCount);
 
     /* v8/v9：首页运营卡片 cell 运行时隐藏（定时器在 %ctor 里启动） */
     KGInstallCardCellHooks();
+}
+
+/* v10b: 显示/调度类 hook 只在启动完成后挂，绝不进 %ctor 同步路径 */
+static NSUInteger KGInstallLateHooks(void) {
+    return KGInstallHookList(kLateHooks, kLateHookCount);
 }
 
 /* ============ v9e: 慢批次（全局 selector 遍历） ============
@@ -897,6 +933,7 @@ static NSUInteger KGInstallSelectorHooksSlow(void);
 static BOOL KGSlowHooksDone = NO;
 static NSInteger KGSlowIdleTicks = 0;
 static void KGInstallSlowHooks(void) {
+    /* v10b: 显示/调度类 hook 独立延迟，绝不在启动同步/次循环路径上挂 */
     if (KGSlowHooksDone) { return; }
     NSUInteger added = KGInstallSelectorHooksSlow();
     if (added == 0) {
@@ -930,6 +967,29 @@ static void KGStartSlowHookTimer(void) {
         }];
         if (KGSlowHookTimer) {
             [[NSRunLoop mainRunLoop] addTimer:KGSlowHookTimer forMode:NSRunLoopCommonModes];
+        }
+    });
+}
+
+/* ============ v10b: 显示/调度类 hook 延迟安装定时器 ============
+ * 8 秒后开始，2 秒一次重试 60 次（覆盖类懒加载注册）。
+ * 绝不进 %ctor / 下一个 loop / DidFinishLaunching 这些启动同步路径。 */
+static NSTimer *KGLateHookTimer = nil;
+static NSInteger KGLateHookTicks = 0;
+static void KGStartLateHookTimer(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        KGLateHookTimer = [NSTimer scheduledTimerWithTimeInterval:2.0
+                                                           repeats:YES
+                                                             block:^(NSTimer *timer) {
+            KGInstallLateHooks();
+            if (++KGLateHookTicks >= 60) {
+                [timer invalidate];
+                KGLateHookTimer = nil;
+            }
+        }];
+        if (KGLateHookTimer) {
+            [[NSRunLoop mainRunLoop] addTimer:KGLateHookTimer forMode:NSRunLoopCommonModes];
         }
     });
 }
@@ -980,9 +1040,12 @@ static void KGStartSlowHookTimer(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         KGInstallSlowHooks();
+        KGInstallLateHooks();
+        KGStartLateHookTimer();
     });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         KGInstallSlowHooks();
+        KGInstallLateHooks();
     });
 }
