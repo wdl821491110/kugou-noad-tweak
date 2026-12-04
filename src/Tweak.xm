@@ -398,9 +398,10 @@ static void KGNoop_CB4Id(id self, SEL _cmd, id a, id b, id success, id error) { 
  * 队列/配置检查方法带 block：必须回调，否则业务流程会卡在「等待弹窗」。 */
 static BOOL KGNoopFalse(id self, SEL _cmd, ...) { return NO; }
 
-typedef void (^KGVoidBlock)(void);
+/* 统一用「带一个 id 参数」的方式调 block：
+ * 若真实 block 无参，多出的 x1 会被忽略；若真实 block 带参，nil 是安全值。 */
 static void KGCallVoidBlock(id cb) {
-    if (cb) { ((KGVoidBlock)cb)(); }
+    KGCallCB(cb);
 }
 
 /* checkQueueAndShowWithAlert:sort:delay:showCompleteBlock: */
