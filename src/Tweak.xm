@@ -44,6 +44,12 @@
  *     会把非 block 对象当函数调用。v10b 把显示/调度类 hook 全部挪到
  *     8 秒后延迟挂载（kLateHooks），启动期只保留纯判定入口；
  *     并补 KGNoop_CB1 / KGNoop_CB1Second 精确对应 block 参数位置。
+ *  - v10c：v10b 仍卡启动图。用 v9h 基线逐段 diff 定位到：v10 在 %ctor
+ *     的「主线程下一个 loop」里新增了 KGStartSlowHookTimer（内部立即
+ *     同步跑 objc_copyClassList 全类遍历）、KGInstallHomeFixedHook、
+ *     KGStartEntryScanTimer；这条路径正是 v9e 注释记载的 8.4 秒
+ *     看门狗红线。v10c 把启动期代码严格恢复 v9h，新增重活全部
+ *     推迟到 8 秒兜底；kLateHooks 与 block IMP 修正保留。
  */
 
 @import Foundation;
@@ -555,9 +561,6 @@ static KGHook kHooks[] = {
     /* Siri 词表：系统层兜底（Intents 可能晚加载） */
     {"INVocabulary", "setVocabularyStrings:ofType:", (IMP)KGNoop, NO, NO},
 
-    /* v10b: 启动期只保留「纯判定」入口——返回 NO 不改变启动时序。
-     * 所有 show* / check* 调度方法已挪到 kLateHooks，启动完成后再挂。 */
-    {"TMEAdOperateSplash", "needShowSplashWithLaunchType:", (IMP)KGNoopFalse, NO, NO},
 };
 
 /* ============ v10b: 延迟安装的 hook ============
@@ -1000,13 +1003,14 @@ static void KGStartLateHookTimer(void) {
     /* 1. 立刻挂一次（类已在内存时直接生效）——只跑快批次 */
     KGInstallAllHooks();
 
-    /* 2. 主线程下一个 loop 再挂（覆盖 guest App 刚 dlopen 的情况），并启动各重试定时器 */
+    /* 2. 主线程下一个 loop 再挂（覆盖 guest App 刚 dlopen 的情况）。
+     * v10c: 严格恢复 v9h —— 这里只跑快批次 + card timer。
+     * v10 曾在这里同步跑 KGStartSlowHookTimer（内部立即全局遍历 21529 类）
+     * 和 EntryScan/HomeFixed，直接拖过 8.4 秒看门狗 → 卡启动图。
+     * 新增全部推迟到 8 秒兜底里。 */
     dispatch_async(dispatch_get_main_queue(), ^{
         KGInstallAllHooks();
         KGStartCardHookTimer();
-        KGStartSlowHookTimer();
-        KGInstallHomeFixedHook();
-        KGStartEntryScanTimer();
     });
 
     /* 3. App 启动完成时再挂一次——仍然只跑快批次 */
@@ -1039,7 +1043,10 @@ static void KGStartLateHookTimer(void) {
     }];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        KGInstallSlowHooks();
+        /* v10c: v10 新增的重活全部从这里开始，绝不在启动路径上 */
+        KGInstallHomeFixedHook();
+        KGStartEntryScanTimer();
+        KGStartSlowHookTimer();
         KGInstallLateHooks();
         KGStartLateHookTimer();
     });

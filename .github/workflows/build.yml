@@ -36,13 +36,13 @@ jobs:
       - name: Collect artifacts
         run: |
           mkdir -p $GITHUB_WORKSPACE/out
-          # release 构建：唯一产物在 .theos/obj/kugou_noad_v10b.dylib
-          cp .theos/obj/kugou_noad_v10b.dylib $GITHUB_WORKSPACE/out/
+          # release 构建：唯一产物在 .theos/obj/kugou_noad_v10c.dylib
+          cp .theos/obj/kugou_noad_v10c.dylib $GITHUB_WORKSPACE/out/
           ls -la $GITHUB_WORKSPACE/out
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KGNoAd-v10b
+          name: KGNoAd-v10c
           path: out/*
           if-no-files-found: error
