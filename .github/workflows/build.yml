@@ -24,9 +24,9 @@ jobs:
           git clone --depth 1 https://github.com/theos/sdks.git $HOME/sdks
           mkdir -p $HOME/theos/sdks
           cp -R $HOME/sdks/iPhoneOS16.5.sdk $HOME/theos/sdks/
-          ls -la $HOME/theos/sdks
+          ls $HOME/theos/sdks
 
-      - name: Build tweaks
+      - name: Build tweak
         run: |
           cd $GITHUB_WORKSPACE
           make clean || true
@@ -36,13 +36,13 @@ jobs:
       - name: Collect artifacts
         run: |
           mkdir -p $GITHUB_WORKSPACE/out
-          cp .theos/obj/kugou_noad_v9i.dylib $GITHUB_WORKSPACE/out/ || true
-          cp .theos/obj/kgvipaward.dylib $GITHUB_WORKSPACE/out/ || true
+          # release 构建：唯一产物在 .theos/obj/kugou_noad_v10.dylib
+          cp .theos/obj/kugou_noad_v10.dylib $GITHUB_WORKSPACE/out/
           ls -la $GITHUB_WORKSPACE/out
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KGNoAd-v9i
+          name: KGNoAd-v10
           path: out/*
           if-no-files-found: error
