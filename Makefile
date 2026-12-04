@@ -4,10 +4,8 @@ export TARGET
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = kgvipaward
-
-kgvipaward_FILES = src/VipAward.x
-kgvipaward_CFLAGS = -fobjc-arc
-kgvipaward_FRAMEWORKS = Security
+TWEAK_NAME = kugou_noad_v10c
+kugou_noad_v10c_FILES = src/Tweak.xm
+kugou_noad_v10c_CFLAGS = -fobjc-arc
 
 include $(THEOS_MAKE_PATH)/tweak.mk
