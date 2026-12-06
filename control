@@ -1,8 +1,8 @@
-Package: com.woond.kugou_noad
-Name: KGNoAd
-Version: 1.0.3
+Package: com.woond.kugou_noad_clean
+Name: KGNoAd Clean
+Version: 1.0.0
 Architecture: iphoneos-arm
-Description: Remove ads from Kugou Youth (com.kugou.kgyouth) 5.3.3
+Description: Runtime ad-block for Kugou Youth 5.3.3 (data + show layer, no feature stripping)
 Maintainer: woond
 Author: woond
 Section: Tweaks
