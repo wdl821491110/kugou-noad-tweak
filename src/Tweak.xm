@@ -26,7 +26,6 @@
 
 static void KGNoop(id self, SEL _cmd, ...) {}
 static id    KGNoopNil(id self, SEL _cmd, ...) { return nil; }
-static id    KGNoopEmpty(id self, SEL _cmd, ...) { return @[]; }
 static BOOL  KGNoopFalse(id self, SEL _cmd, ...) { return NO; }
 
 typedef void (^KGBlock)(id);
