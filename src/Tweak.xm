@@ -155,6 +155,14 @@ static KGHook kShowHooks[] = {
     {"YouthFreeListenPlayManager", "checkWillEndFreeAlertView", (IMP)KGNoop, NO},
     {"YouthFreeListenPlayManager", "canShowWebAlert:", (IMP)KGNoopFalse, NO},
     {"YouthFreeListenPlayManager", "p_canShowAlertViewInCurrentScene", (IMP)KGNoopFalse, NO},
+
+    /* --- 播放页 / 封面 / 激励广告（v11B 新增：实测播放页插屏漏网） --- */
+    {"YouthFreeModeCoverAdvertController", "showAlert", (IMP)KGNoop, NO},
+    {"YouthWatchVideoFreeListenTipAlertView", "showShare", (IMP)KGNoop, NO},
+    {"YouthFreeListenPlayManager", "popupGdtAdH5Url:", (IMP)KGNoopNil, NO},
+    {"YouthAdvertRewardManager", "pSelectAutoShowWatchVideo:", (IMP)KGNoop, NO},
+    {"YouthAdvertRewardManager", "checkAndShowAdditionalReward", (IMP)KGNoop, NO},
+    {"TMEAdVipEarningModeManager", "getVipEarningModePopupConfig", (IMP)KGNoopNil, NO},
 };
 static const NSUInteger kShowHookCount = sizeof(kShowHooks) / sizeof(kShowHooks[0]);
 
