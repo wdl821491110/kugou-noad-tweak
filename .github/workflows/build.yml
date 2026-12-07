@@ -36,12 +36,12 @@ jobs:
       - name: Collect artifacts
         run: |
           mkdir -p $GITHUB_WORKSPACE/out
-          cp .theos/obj/kugou_noad_v11A.dylib $GITHUB_WORKSPACE/out/
+          cp .theos/obj/kugou_noad_v11B.dylib $GITHUB_WORKSPACE/out/
           ls -la $GITHUB_WORKSPACE/out
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KGNoAd-v11A
+          name: KGNoAd-v11B
           path: out/*
           if-no-files-found: error
